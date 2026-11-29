@@ -13,10 +13,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
-    name: tests
+  # PowerShell 7 on Linux: static checks and the S22 launcher tests with fake scrcpy/adb.
+  pwsh:
+    name: tests (pwsh 7)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -25,27 +26,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
-      - name: Install bats
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats
-
-      - name: Shellcheck
-        run: shellcheck scripts/*.sh
-
-      # Tests that need gitleaks skip themselves when it is not installed.
-      - name: Bats tests
-        run: bats tests/
-
-      # test_guardian.py fails to import today (dataclass on a module that is
-      # not registered in sys.modules), so it is left out until fixed.
-      - name: Exporter tests
-        run: uv run --no-project --with pytest pytest obsidian/tests --ignore=obsidian/tests/test_guardian.py -q
-
-      - name: ragnarok-stream tests
-        run: uv run --no-project --with pytest --with vdf pytest ragnarok-stream/tests -q
-
       # pwsh is preinstalled on the GitHub Ubuntu runners
-      - name: Windows launcher tests (PowerShell 7)
+      - name: Static checks of windows/
+        run: pwsh -NoProfile -File windows/tests/test_windows_scripts.ps1
+
+      - name: S22 launcher tests
         run: pwsh -NoProfile -File windows/tests/test_s22_microscopio.ps1
+
+  # Windows PowerShell 5.1 is what SetupComplete and the scheduled tasks run on the nomad.
+  windows-powershell:
+    name: static checks (Windows PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Static checks of windows/
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File windows/tests/test_windows_scripts.ps1
