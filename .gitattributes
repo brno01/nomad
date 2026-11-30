@@ -1,0 +1,5 @@
+# Windows batch files need CRLF; PowerShell and XML are fine either way.
+*.cmd text eol=crlf
+*.ps1 text
+*.psd1 text
+*.xml text

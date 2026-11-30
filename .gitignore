@@ -4,3 +4,7 @@ __pycache__/
 config.local.env
 # Local facts for Claude sessions (real infrastructure details)
 CLAUDE.local.md
+
+# Local Windows setup files with real values or credentials
+config.local.psd1
+unattend-oobe.xml
