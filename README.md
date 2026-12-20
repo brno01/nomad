@@ -24,7 +24,7 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
 | Marcar o pendrive como próximo boot | `windows/features/boot-pendrive/boot-pendrive.ps1` (a tarefa `cerberus-boot-pendrive` roda a cada boot) |
 | Instalar as atualizações pendentes sem drivers | `windows/features/windows-update/wu.ps1` (`SYSTEM`) |
 | Reinstalar os programas | `windows/features/programas/programas.ps1` (tarefa interativa do usuário admin) |
-| Entrar sozinho no Wi-Fi gratuito com portal de cadastro | `windows/features/wifi-portal/registrar-tarefa.ps1` (admin; lê `WifiPortais` do `C:\features\config.local.psd1`) |
+| Entrar sozinho no Wi-Fi gratuito com portal de cadastro | `windows/features/wifi-portal/registrar-tarefa.ps1` (admin; lê `WifiPortais` do `config.local.psd1`) |
 | Passar um nomad antigo de `C:\Instalar` para `C:\features` | `windows/features/migracao/migrar-instalar.ps1` (admin, uma vez; ver [Pastas](#pastas-no-repositório-e-no-nomad)) |
 | Reinstalar o Windows mantendo dados e jogos | ver [Reinstalação](#reinstalação) |
 | Instalar o S22 microscópio | `pwsh -File windows/features/s22-microscopio/instalar-s22.ps1` (`-Desfazer` remove) |
@@ -45,7 +45,7 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
 - `boot-pendrive.ps1`: procura a entrada de firmware "Windows LTSC (DataTraveler Max)" e grava `bootsequence` (BootNext) nela.
 - `wu.ps1`: instala pela API do Windows Update as atualizações de software pendentes, sem drivers, com log em `C:\features\windows-update\wu.log`.
 - `wifi-portal.ps1` e `registrar-tarefa.ps1`: fazem o cadastro do Wi-Fi gratuito com portal cativo (formulário com CSRF e cadastro por CPF, telefone e e-mail) sem abrir o navegador.
-  - Fecha por padrão: só age nos SSIDs listados em `WifiPortais` (`config.local.psd1`, nunca versionado, modelo em `config.example.psd1`). Em qualquer outra rede, ou no cabo, sai sem fazer nada.
+  - Fecha por padrão: só age nos SSIDs listados em `WifiPortais` (`config.local.psd1`, nunca versionado, modelo em `config.example.psd1`). O arquivo pode ficar em `C:\features\wifi-portal\` (vale primeiro) ou na raiz de `C:\features`. Em qualquer outra rede, ou no cabo, sai sem fazer nada.
   - Só envia o cadastro se o portal for o servidor esperado (`PortalHost`) daquela rede. Um Wi-Fi falso com o mesmo nome não recebe nada.
   - CPF, telefone e e-mail são gerados ao acaso, uma vez por rede, e guardados em `C:\features\wifi-portal\identidades.xml`. O CPF gerado nunca passa na conta dos dígitos verificadores (não é o CPF de ninguém) e o e-mail é de `example.com`. Para fixar valores, ponha `Cpf`, `Telefone` e `Email` no bloco da rede.
   - A tarefa `cerberus-wifi-portal` (`SYSTEM`) dispara no evento 8001 do WLAN-AutoConfig filtrado pelo SSID e repete a cada 15 minutos para renovar a sessão do portal. Log em `C:\features\wifi-portal\wifi-portal.log`, sem dados pessoais.

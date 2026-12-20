@@ -3,10 +3,17 @@
 # leva o SSID, entao em outras redes a tarefa nem acorda. Repete a cada 15 minutos para renovar a sessao do portal;
 # fora da lista o script sai na hora. Idempotente: rodar de novo troca a tarefa.
 param(
-    [string]$Config = 'C:\features\config.local.psd1',
+    [string]$Config = '',                                 # vazio: C:\features\wifi-portal\config.local.psd1, senao C:\features\config.local.psd1
     [switch]$SoFuncoes                                    # testes: carrega so as funcoes
 )
 $ErrorActionPreference = 'Stop'
+
+# O config fica na pasta da funcionalidade (vale primeiro) ou na raiz de C:\features (vale o primeiro que existir).
+function Get-ConfigCaminho([string]$dado, [string[]]$candidatos = @('C:\features\wifi-portal\config.local.psd1', 'C:\features\config.local.psd1')) {
+    if ($dado) { return $dado }
+    foreach ($c in $candidatos) { if (Test-Path -LiteralPath $c) { return $c } }
+    return $candidatos[-1]
+}
 
 function New-TarefaXml([string[]]$ssids) {
     $filtro = ($ssids | ForEach-Object { "Data[@Name='SSID']='$($_.Replace("'", "''"))'" }) -join ' or '
@@ -45,7 +52,8 @@ function New-TarefaXml([string[]]$ssids) {
 
 if ($SoFuncoes) { return }
 
-if (-not (Test-Path $Config)) { throw "Falta $Config (copie de config.example.psd1 e preencha WifiPortais)." }
+$Config = Get-ConfigCaminho $Config
+if (-not (Test-Path $Config)) { throw "Falta config.local.psd1 em C:\features\wifi-portal ou em C:\features (copie de config.example.psd1 e preencha WifiPortais)." }
 $cfg = Import-PowerShellDataFile $Config
 $ssids = @($cfg.WifiPortais | ForEach-Object { $_.Ssid } | Where-Object { $_ })
 if ($ssids.Count -eq 0) { throw 'WifiPortais vazio em config.local.psd1: nenhuma rede para vigiar.' }

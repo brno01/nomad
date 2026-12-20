@@ -1,10 +1,10 @@
 ﻿# Cerberus: entra sozinho no Wi-Fi gratuito com portal de cadastro (captive portal). Roda como SYSTEM, numa tarefa
-# disparada ao conectar. Fecha por padrao: so age numa rede cujo SSID esteja em WifiPortais, em C:\features\config.local.psd1
-# (nao versionado), e so envia o cadastro se o portal for o servidor esperado daquela rede (PortalHost).
+# disparada ao conectar. Fecha por padrao: so age numa rede cujo SSID esteja em WifiPortais, em config.local.psd1
+# (na pasta wifi-portal ou na raiz de C:\features; nao versionado), e so envia o cadastro se o portal for o servidor esperado daquela rede (PortalHost).
 # CPF, telefone e e-mail sao gerados ao acaso uma vez por rede e guardados em C:\features\wifi-portal (nunca no repositorio).
 # O CPF gerado NUNCA passa na conta dos digitos verificadores, para nao cair no CPF de uma pessoa de verdade.
 param(
-    [string]$Config = 'C:\features\config.local.psd1',
+    [string]$Config = '',                                 # vazio: C:\features\wifi-portal\config.local.psd1, senao C:\features\config.local.psd1
     [string]$Ssid,                                        # testes: pula o netsh
     [string]$Probe = 'http://www.msftconnecttest.com/connecttest.txt',
     [string]$Log = 'C:\features\wifi-portal\wifi-portal.log',
@@ -20,6 +20,13 @@ $navegador = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 
 function Escreve-Log([string]$m) {
     try { "$(Get-Date -Format o) $m" | Add-Content -Path $Log } catch { }
+}
+
+# O config fica na pasta da funcionalidade (vale primeiro) ou na raiz de C:\features (vale o primeiro que existir).
+function Get-ConfigCaminho([string]$dado, [string[]]$candidatos = @('C:\features\wifi-portal\config.local.psd1', 'C:\features\config.local.psd1')) {
+    if ($dado) { return $dado }
+    foreach ($c in $candidatos) { if (Test-Path -LiteralPath $c) { return $c } }
+    return $candidatos[-1]
 }
 
 function Diz([string]$m) { if ($Diagnostico) { Write-Host "[diagnostico] $m" } }
@@ -132,7 +139,9 @@ function Get-Identidade($rede, [string]$arquivo) {
 if ($SoFuncoes) { return }
 
 # ---- fluxo principal ----
-if (-not (Test-Path $Config)) { Diz "nao existe $Config"; exit 0 }
+$Config = Get-ConfigCaminho $Config
+if (-not (Test-Path $Config)) { Diz "nao existe config.local.psd1 (procurei em C:\features\wifi-portal e em C:\features)"; exit 0 }
+Diz "config: $Config"
 $cfg = Import-PowerShellDataFile $Config
 if (-not $cfg.ContainsKey('WifiPortais')) { Diz "$Config nao tem a chave WifiPortais"; exit 0 }
 if (-not $Ssid) { $Ssid = Get-SsidAtual }

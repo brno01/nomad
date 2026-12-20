@@ -34,6 +34,16 @@ ok 'hidden fields: any quote style, attribute order and case; HTML entities deco
 $q = Get-Consulta ([uri]'http://192.0.2.22/wifi/?ap=00%3A00%3A5e&id=00%3A00%3A5e&ssid=A+B&url=http%3A%2F%2Fx')
 ok 'query string parsed and decoded' ($q['ap'] -eq '00:00:5e' -and $q['id'] -eq '00:00:5e' -and $q['ssid'] -eq 'A B')
 
+# ---------- where the config is looked up ----------
+$ca = Join-Path $T 'pasta'; $cb = Join-Path $T 'raiz'; New-Item -ItemType Directory $ca, $cb | Out-Null
+$fa = Join-Path $ca 'config.local.psd1'; $fb = Join-Path $cb 'config.local.psd1'
+ok 'config lookup: explicit path wins' ((Get-ConfigCaminho 'x.psd1' @($fa, $fb)) -eq 'x.psd1')
+ok 'config lookup: nothing exists -> falls back to the last candidate (the root)' ((Get-ConfigCaminho '' @($fa, $fb)) -eq $fb)
+Set-Content $fb '@{}'
+ok 'config lookup: only in the root -> the root' ((Get-ConfigCaminho '' @($fa, $fb)) -eq $fb)
+Set-Content $fa '@{}'
+ok 'config lookup: in the feature folder AND in the root -> the feature folder wins' ((Get-ConfigCaminho '' @($fa, $fb)) -eq $fa)
+
 # ---------- scheduled task XML ----------
 . $tarefa -SoFuncoes
 $xml = [xml](New-TarefaXml @('REDE-A', "REDE'B"))
