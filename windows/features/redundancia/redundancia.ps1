@@ -19,15 +19,15 @@ New-ItemProperty $au -Name NoAutoRebootWithLoggedOnUsers -Value 1 -PropertyType 
 New-ItemProperty $au -Name AUOptions -Value 4 -PropertyType DWord -Force | Out-Null
 New-ItemProperty $au -Name NoAutoUpdate -Value 0 -PropertyType DWord -Force | Out-Null
 # 4) Proximo boot = pendrive, a cada inicializacao
-$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\Instalar\boot-pendrive.ps1'
+$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\features\boot-pendrive\boot-pendrive.ps1'
 Register-ScheduledTask -TaskName 'cerberus-boot-pendrive' -Action $a -Trigger (New-ScheduledTaskTrigger -AtStartup) -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 # 5) Energia (USB/Wi-Fi sem suspensao) depois dos drivers da Dell
-if (-not (Select-String -Path 'C:\Instalar\drivers-dell.ps1' -Pattern 'energia.ps1' -Quiet)) {
-  (Get-Content 'C:\Instalar\drivers-dell.ps1') -replace "^Set-Content \`$marca", "& powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\Public\energia.ps1'`r`nSet-Content `$marca" | Set-Content 'C:\Instalar\drivers-dell.ps1'
+if (-not (Select-String -Path 'C:\features\drivers-dell\drivers-dell.ps1' -Pattern 'energia.ps1' -Quiet)) {
+  (Get-Content 'C:\features\drivers-dell\drivers-dell.ps1') -replace "^Set-Content \`$marca", "& powershell.exe -NoProfile -ExecutionPolicy Bypass -File 'C:\Users\Public\energia.ps1'`r`nSet-Content `$marca" | Set-Content 'C:\features\drivers-dell\drivers-dell.ps1'
 }
 # 6) ponto de restauracao inicial
 Checkpoint-Computer -Description 'Cerberus: Windows reinstalado' -RestorePointType MODIFY_SETTINGS
 '## estado'
 Get-ComputerRestorePoint | Format-Table SequenceNumber, Description, CreationTime -AutoSize | Out-String
 Get-ScheduledTask -TaskName 'cerberus-*' | Format-Table TaskName, State -AutoSize | Out-String
-Select-String -Path 'C:\Instalar\drivers-dell.ps1' -Pattern 'energia'
+Select-String -Path 'C:\features\drivers-dell\drivers-dell.ps1' -Pattern 'energia'

@@ -1,5 +1,5 @@
 ﻿# Cerberus: instala as atualizacoes de software pendentes (sem drivers) pela API do Windows Update. Roda como SYSTEM.
-$log = 'C:\Instalar\wu.log'
+$log = 'C:\features\windows-update\wu.log'
 "=== $(Get-Date -Format o)" | Add-Content $log
 $s = New-Object -ComObject Microsoft.Update.Session
 $s.ClientApplicationID = 'cerberus-wu'

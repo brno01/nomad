@@ -37,6 +37,28 @@ foreach ($f in $all) {
     ok "no real IPv4 address: $(rel $f)" ($bad.Count -eq 0)
 }
 
+# One folder per feature under features/, copied whole to C:\features on the nomad. C:\Instalar is gone:
+# only the one-off migration script may still name it.
+foreach ($f in ($all | Where-Object { $_.FullName -notmatch '[\\/]migracao[\\/]' })) {
+    $t = [IO.File]::ReadAllText($f.FullName)
+    ok "no C:\Instalar left: $(rel $f)" ($t -cnotmatch 'C:\\Instalar|%W%\\Instalar')
+}
+ok 'every script lives in features/<feature>/ (or reinstalar/ for the WinPE one)' (@($ps | Where-Object { (rel $_) -notmatch '^features[\\/][^\\/]+[\\/]' -and $_.Name -ne 'config.example.psd1' }).Count -eq 0)
+# Every script, cmd or xml that a script points at under C:\features\<feature>\ (or %W%\features in WinPE) must exist in the repo.
+# Files only the nomad has are not versioned: the local config, the OOBE answer file, the OpenSSH MSI, the BCD backup,
+# and the identities file the Wi-Fi portal script generates.
+$onlyOnNomad = 'config.local.psd1', 'unattend-oobe.xml', 'OpenSSH-Win64.msi', 'BCD-antes-reinstalar', 'identidades.xml'
+$refs = @{}
+foreach ($f in $all) {
+    $t = [IO.File]::ReadAllText($f.FullName)
+    foreach ($m in [regex]::Matches($t, '(?:C:|%W%)\\features\\([\w-]+)\\([\w.-]+\.(?:ps1|cmd|xml|psd1|msi))')) {
+        if ($m.Groups[2].Value -notin $onlyOnNomad) { $refs["features/$($m.Groups[1].Value)/$($m.Groups[2].Value)"] = $true }
+    }
+}
+Write-Host "     ($($refs.Count) distinct C:\features references)"
+ok 'found references to C:\features files' ($refs.Count -ge 6)
+foreach ($r in ($refs.Keys | Sort-Object)) { ok "referenced file exists: $r" (Test-Path (Join-Path $root $r)) }
+
 # Local files with real values must never be committed.
 foreach ($name in 'config.local.psd1', 'unattend-oobe.xml') {
     ok "not versioned: $name" (-not ($all | Where-Object Name -eq $name))
@@ -44,7 +66,7 @@ foreach ($name in 'config.local.psd1', 'unattend-oobe.xml') {
 
 # The firmware entry name written by reinstalar.cmd is what boot-pendrive.ps1 looks for.
 $cmd = [IO.File]::ReadAllText((Join-Path $root 'reinstalar/reinstalar.cmd'))
-$boot = [IO.File]::ReadAllText((Join-Path $root 'sistema/boot-pendrive.ps1'))
+$boot = [IO.File]::ReadAllText((Join-Path $root 'features/boot-pendrive/boot-pendrive.ps1'))
 $label = [regex]::Match($cmd, 'description "([^"]+)"').Groups[1].Value
 ok 'boot entry label set by reinstalar.cmd' ($label -ne '')
 # boot-pendrive.ps1 holds the label as a regex, with the parentheses escaped.
@@ -57,7 +79,7 @@ foreach ($f in ($all | Where-Object { $_.Extension -eq '.cmd' })) {
 }
 
 # The firewall rule fails closed without the local config.
-$pb = [IO.File]::ReadAllText((Join-Path $root 'reinstalar/Instalar/primeiro-boot.ps1'))
+$pb = [IO.File]::ReadAllText((Join-Path $root 'features/primeiro-boot/primeiro-boot.ps1'))
 ok 'primeiro-boot reads SshAllowFrom from the local config' ($pb -match 'config\.local\.psd1' -and $pb -match 'SshAllowFrom')
 ok 'primeiro-boot opens SSH only inside the if' ($pb -match '(?s)if \(\$sshFrom\) \{\s*New-NetFirewallRule')
 

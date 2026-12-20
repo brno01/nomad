@@ -19,14 +19,15 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
 ## Uso
 | O que | Comando |
 |---|---|
-| Camadas de recuperação e Windows Update controlado | `windows/sistema/redundancia.ps1` (admin) |
-| Desligar em vez de reiniciar (o Dell não acha o pendrive em reinício quente) | `windows/sistema/desligar-em-vez-de-reiniciar.ps1` (admin) |
-| Marcar o pendrive como próximo boot | `windows/sistema/boot-pendrive.ps1` (a tarefa `cerberus-boot-pendrive` roda a cada boot) |
-| Instalar as atualizações pendentes sem drivers | `windows/sistema/wu.ps1` (`SYSTEM`) |
-| Reinstalar os programas | `windows/sistema/programas.ps1` (tarefa interativa do usuário admin) |
-| Entrar sozinho no Wi-Fi gratuito com portal de cadastro | `windows/sistema/wifi-portal-tarefa.ps1` (admin; lê `WifiPortais` do `C:\Instalar\config.local.psd1`) |
+| Camadas de recuperação e Windows Update controlado | `windows/features/redundancia/redundancia.ps1` (admin) |
+| Desligar em vez de reiniciar (o Dell não acha o pendrive em reinício quente) | `windows/features/windows-update/desligar-em-vez-de-reiniciar.ps1` (admin) |
+| Marcar o pendrive como próximo boot | `windows/features/boot-pendrive/boot-pendrive.ps1` (a tarefa `cerberus-boot-pendrive` roda a cada boot) |
+| Instalar as atualizações pendentes sem drivers | `windows/features/windows-update/wu.ps1` (`SYSTEM`) |
+| Reinstalar os programas | `windows/features/programas/programas.ps1` (tarefa interativa do usuário admin) |
+| Entrar sozinho no Wi-Fi gratuito com portal de cadastro | `windows/features/wifi-portal/registrar-tarefa.ps1` (admin; lê `WifiPortais` do `C:\features\config.local.psd1`) |
+| Passar um nomad antigo de `C:\Instalar` para `C:\features` | `windows/features/migracao/migrar-instalar.ps1` (admin, uma vez; ver [Pastas](#pastas-no-repositório-e-no-nomad)) |
 | Reinstalar o Windows mantendo dados e jogos | ver [Reinstalação](#reinstalação) |
-| Instalar o S22 microscópio | `pwsh -File windows/instalar-s22.ps1` (`-Desfazer` remove) |
+| Instalar o S22 microscópio | `pwsh -File windows/features/s22-microscopio/instalar-s22.ps1` (`-Desfazer` remove) |
 | Ver a câmera do S22 ao vivo | menu Iniciar > **S22 microscopio** (Ctrl+Alt+M), ou `s22-microscopio.ps1 [-Zoom 2] [-Lanterna] [-Gravar x.mp4] [-SemFio ip:porta] [-Parear ip:porta]` |
 
 ### O que cada script de sistema faz
@@ -42,22 +43,22 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
   - "Reiniciar" some do menu Iniciar (`HideRestart`);
   - devolve `Fastboot` e `ExtPostTime` da BIOS Dell aos valores originais, pela interface WMI da Dell, sem senha de BIOS.
 - `boot-pendrive.ps1`: procura a entrada de firmware "Windows LTSC (DataTraveler Max)" e grava `bootsequence` (BootNext) nela.
-- `wu.ps1`: instala pela API do Windows Update as atualizações de software pendentes, sem drivers, com log em `C:\Instalar\wu.log`.
-- `wifi-portal.ps1` e `wifi-portal-tarefa.ps1`: fazem o cadastro do Wi-Fi gratuito com portal cativo (formulário com CSRF e cadastro por CPF, telefone e e-mail) sem abrir o navegador.
+- `wu.ps1`: instala pela API do Windows Update as atualizações de software pendentes, sem drivers, com log em `C:\features\windows-update\wu.log`.
+- `wifi-portal.ps1` e `registrar-tarefa.ps1`: fazem o cadastro do Wi-Fi gratuito com portal cativo (formulário com CSRF e cadastro por CPF, telefone e e-mail) sem abrir o navegador.
   - Fecha por padrão: só age nos SSIDs listados em `WifiPortais` (`config.local.psd1`, nunca versionado, modelo em `config.example.psd1`). Em qualquer outra rede, ou no cabo, sai sem fazer nada.
   - Só envia o cadastro se o portal for o servidor esperado (`PortalHost`) daquela rede. Um Wi-Fi falso com o mesmo nome não recebe nada.
-  - CPF, telefone e e-mail são gerados ao acaso, uma vez por rede, e guardados em `C:\Instalar\wifi-portal-identidades.xml`. O CPF gerado nunca passa na conta dos dígitos verificadores (não é o CPF de ninguém) e o e-mail é de `example.com`. Para fixar valores, ponha `Cpf`, `Telefone` e `Email` no bloco da rede.
-  - A tarefa `cerberus-wifi-portal` (`SYSTEM`) dispara no evento 8001 do WLAN-AutoConfig filtrado pelo SSID e repete a cada 15 minutos para renovar a sessão do portal. Log em `C:\Instalar\wifi-portal.log`, sem dados pessoais.
+  - CPF, telefone e e-mail são gerados ao acaso, uma vez por rede, e guardados em `C:\features\wifi-portal\identidades.xml`. O CPF gerado nunca passa na conta dos dígitos verificadores (não é o CPF de ninguém) e o e-mail é de `example.com`. Para fixar valores, ponha `Cpf`, `Telefone` e `Email` no bloco da rede.
+  - A tarefa `cerberus-wifi-portal` (`SYSTEM`) dispara no evento 8001 do WLAN-AutoConfig filtrado pelo SSID e repete a cada 15 minutos para renovar a sessão do portal. Log em `C:\features\wifi-portal\wifi-portal.log`, sem dados pessoais.
   - O portal é HTTP e a rede é aberta: tudo o que for enviado ao portal trafega em texto puro. Mande o mínimo.
 - `programas.ps1`: instala os programas da máquina e do usuário pelo `winget` (7-Zip, Git, VS Code, PowerShell 7, PowerToys, Windows Terminal, Python, Steam, Bitwarden, Obsidian, Discord, GitHub Desktop, Claude e os runtimes do Visual C++ e do .NET). O WhatsApp vem da Store. Pela sessão SSH o `winget` não acha pacotes: rode numa tarefa interativa com o usuário logado.
 
 ## Reinstalação
 `windows/reinstalar/` reinstala o Windows no pendrive sem perder `C:\Jogos`, `C:\Drivers` nem os dados. O Windows antigo vai inteiro para `C:\Windows.old`. Roda a partir do WinPE da ISO do LTSC, por exemplo numa VM com o pendrive ligado por USB.
 
-1. Copie `windows/reinstalar/Instalar/` para `C:\Instalar` no pendrive, com o MSI oficial do OpenSSH (`OpenSSH-Win64.msi`).
+1. Copie `windows/features/` para `C:\features` no pendrive, e ponha o MSI oficial do OpenSSH em `C:\features\primeiro-boot\OpenSSH-Win64.msi`.
 2. Crie dois arquivos locais, que nunca vão para o repositório (estão no `.gitignore`):
-   - `C:\Instalar\config.local.psd1`, copiado de `config.example.psd1`, com o único endereço que pode entrar por SSH. Sem ele, o SSH fica fechado.
-   - `C:\Instalar\unattend-oobe.xml`, com a conta local e a senha.
+   - `C:\features\config.local.psd1`, copiado de `config.example.psd1`, com o único endereço que pode entrar por SSH. Sem ele, o SSH fica fechado.
+   - `C:\features\primeiro-boot\unattend-oobe.xml`, com a conta local e a senha.
 3. Copie `reinstalar.cmd` para a raiz do pendrive e rode-o no WinPE. O script:
    - move `Windows`, `Program Files`, `ProgramData`, `Users` e o resto para `Windows.old`, tirando os atributos de oculto antes, porque o `move` não vê pastas ocultas;
    - aplica a imagem da ISO;
@@ -82,6 +83,8 @@ O `reinstalar.cmd` junta as duas passadas usadas na reinstalação de 23/11/2026
 ```bash
 pwsh -NoProfile -File windows/tests/test_windows_scripts.ps1   # análise estática de todos os scripts
 pwsh -NoProfile -File windows/tests/test_s22_microscopio.ps1   # lançador do S22 com scrcpy/adb falsos
+pwsh -NoProfile -File windows/tests/test_wifi_portal.ps1       # cadastro no portal, contra um portal falso
+pwsh -NoProfile -File windows/tests/test_migracao.ps1          # migração de C:\Instalar para C:\features
 # sem pwsh instalado:
 podman run --rm -v "$PWD:/repo:Z" -w /repo mcr.microsoft.com/powershell:lts-ubuntu-22.04 pwsh -NoProfile -File windows/tests/test_windows_scripts.ps1
 ```
@@ -90,7 +93,8 @@ O `test_windows_scripts.ps1` confere em todos os scripts de `windows/`:
 - que não há endereço IPv4 real (só as faixas de documentação da RFC 5737) e que os arquivos locais não estão versionados;
 - que o nome da entrada de boot bate entre o `reinstalar.cmd` e o `boot-pendrive.ps1`;
 - que os `.cmd` têm CRLF;
-- que o SSH só abre com a configuração local.
+- que o SSH só abre com a configuração local;
+- que nenhum script ainda cita `C:\Instalar` (só o da migração pode) e que todo arquivo apontado em `C:\features\<pasta>\` existe no repositório.
 
 No GitHub, todo PR e todo push na `master` rodam:
 - `ci`: os testes no PowerShell 7 (Linux) e a análise estática no Windows PowerShell 5.1 (`windows-latest`).
@@ -100,10 +104,27 @@ O `claude` é o revisor sob demanda: comente `@claude` num PR ou numa issue, ou 
 
 Ative o hook que barra segredos, uma vez por clone (Git Bash; precisa do `gitleaks`): `git config core.hooksPath .githooks`.
 
+## Pastas no repositório e no nomad
+`windows/features/` tem uma pasta por funcionalidade e é copiada inteira para `C:\features` no pendrive. O que é só do nomad (config com valores reais, senhas, logs) vive ao lado dos scripts e nunca é versionado.
+
+| Pasta (em `windows/features/` e em `C:\features\`) | O que tem |
+|---|---|
+| `config.example.psd1` | Modelo do `C:\features\config.local.psd1` (SSH liberado só para um endereço, redes do Wi-Fi com portal). O `config.local.psd1` fica na raiz, é um só e não é versionado. |
+| `wifi-portal/` | `wifi-portal.ps1` (cadastro), `registrar-tarefa.ps1` (tarefa `cerberus-wifi-portal`); no nomad também `wifi-portal.log` e `identidades.xml` |
+| `boot-pendrive/` | `boot-pendrive.ps1` (tarefa `cerberus-boot-pendrive`) |
+| `windows-update/` | `wu.ps1`, `desligar-em-vez-de-reiniciar.ps1` |
+| `redundancia/` | `redundancia.ps1` |
+| `programas/` | `programas.ps1` |
+| `primeiro-boot/` | `SetupComplete.cmd`, `primeiro-boot.ps1`, `san_policy.xml`; no nomad também `unattend-oobe.xml` e `OpenSSH-Win64.msi` |
+| `drivers-dell/` | `drivers-dell.ps1` (tarefa `cerberus-drivers-dell`); no nomad também a marca `drivers-dell.ok` |
+| `s22-microscopio/` | `s22-microscopio.ps1`, `instalar-s22.ps1` (instalam em `%LOCALAPPDATA%\s22`) |
+| `migracao/` | `migrar-instalar.ps1`: passa um nomad antigo de `C:\Instalar` para `C:\features` |
+
+**Nomad que já roda com `C:\Instalar`:** rode `windows/features/migracao/migrar-instalar.ps1` como administrador, a partir do clone. Ele renomeia a pasta, leva logs e marcas para a pasta de cada funcionalidade, guarda os scripts soltos antigos em `C:\features\_antigo` (nada é apagado), copia os scripts novos e aponta as tarefas `cerberus-boot-pendrive` e `cerberus-drivers-dell` para os caminhos novos. Não rodou no nomad ainda: depois, confira com `Get-ScheduledTask cerberus-*`.
+
 ## Estrutura
-- `windows/sistema/`: scripts do Windows instalado (recuperação, Windows Update, boot, programas, Wi-Fi com portal).
-- `windows/reinstalar/`: `reinstalar.cmd` (WinPE) e `Instalar/` (primeiro boot, drivers da Dell, OpenSSH, `SanPolicy`, exemplo de configuração local).
-- `windows/s22-microscopio.ps1` e `windows/instalar-s22.ps1`: a câmera traseira do Galaxy S22 ao vivo pelo scrcpy, por cabo USB ou depuração sem fio. Zoom com Alt+↑/↓ e lanterna com Alt+T na janela. O S22 não tem lente macro (foco mínimo de uns 10 cm); para aumento de verdade, use uma lente de clipe. No S22, uma vez: Opções do desenvolvedor > Depuração USB.
+- `windows/features/`: uma pasta por funcionalidade (tabela acima). O `s22-microscopio/` mostra a câmera traseira do Galaxy S22 ao vivo pelo scrcpy, por cabo USB ou depuração sem fio; zoom com Alt+↑/↓ e lanterna com Alt+T na janela. O S22 não tem lente macro (foco mínimo de uns 10 cm); para aumento de verdade, use uma lente de clipe. No S22, uma vez: Opções do desenvolvedor > Depuração USB.
+- `windows/reinstalar/`: `reinstalar.cmd`, que roda no WinPE e lê o que está em `%W%\features\primeiro-boot\`.
 - `windows/tests/`: testes em PowerShell.
 - `docs/`: páginas de apoio (`aviso-iphone.html`).
 - `.githooks/`: hook `pre-commit` com o gitleaks.

@@ -1,14 +1,14 @@
 ﻿# Cerberus: entra sozinho no Wi-Fi gratuito com portal de cadastro (captive portal). Roda como SYSTEM, numa tarefa
-# disparada ao conectar. Fecha por padrao: so age numa rede cujo SSID esteja em WifiPortais, em C:\Instalar\config.local.psd1
+# disparada ao conectar. Fecha por padrao: so age numa rede cujo SSID esteja em WifiPortais, em C:\features\config.local.psd1
 # (nao versionado), e so envia o cadastro se o portal for o servidor esperado daquela rede (PortalHost).
-# CPF, telefone e e-mail sao gerados ao acaso uma vez por rede e guardados em C:\Instalar (nunca no repositorio).
+# CPF, telefone e e-mail sao gerados ao acaso uma vez por rede e guardados em C:\features\wifi-portal (nunca no repositorio).
 # O CPF gerado NUNCA passa na conta dos digitos verificadores, para nao cair no CPF de uma pessoa de verdade.
 param(
-    [string]$Config = 'C:\Instalar\config.local.psd1',
+    [string]$Config = 'C:\features\config.local.psd1',
     [string]$Ssid,                                        # testes: pula o netsh
     [string]$Probe = 'http://www.msftconnecttest.com/connecttest.txt',
-    [string]$Log = 'C:\Instalar\wifi-portal.log',
-    [string]$Identidades = 'C:\Instalar\wifi-portal-identidades.xml',
+    [string]$Log = 'C:\features\wifi-portal\wifi-portal.log',
+    [string]$Identidades = 'C:\features\wifi-portal\identidades.xml',
     [int]$Tentativas = 6,                                 # a conexao pode demorar para ter DHCP
     [int]$EsperaSegundos = 5,
     [switch]$SoFuncoes                                    # testes: carrega so as funcoes

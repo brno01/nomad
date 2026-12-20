@@ -1,9 +1,9 @@
-# Tests for windows/sistema/wifi-portal.ps1 and wifi-portal-tarefa.ps1 against a fake captive portal on loopback.
+# Tests for windows/features/wifi-portal/wifi-portal.ps1 and registrar-tarefa.ps1 against a fake captive portal on loopback.
 # Runs in pwsh 7 (Linux or Windows): pwsh -NoProfile -File windows/tests/test_wifi_portal.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$script = (Resolve-Path (Join-Path $here '..' 'sistema' 'wifi-portal.ps1')).Path
-$tarefa = (Resolve-Path (Join-Path $here '..' 'sistema' 'wifi-portal-tarefa.ps1')).Path
+$script = (Resolve-Path (Join-Path $here '..' 'features' 'wifi-portal' 'wifi-portal.ps1')).Path
+$tarefa = (Resolve-Path (Join-Path $here '..' 'features' 'wifi-portal' 'registrar-tarefa.ps1')).Path
 $T = Join-Path ([IO.Path]::GetTempPath()) ("wifi-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $T | Out-Null
 $script:fail = 0; $script:n = 0
@@ -41,7 +41,7 @@ $ns = New-Object Xml.XmlNamespaceManager $xml.NameTable; $ns.AddNamespace('t', '
 $sub = $xml.SelectSingleNode('//t:Subscription', $ns).InnerText
 $inner = [xml]$sub
 ok 'task XML: event trigger filtered on WLAN-AutoConfig 8001 and on every listed SSID' ($sub -match 'EventID=8001' -and $sub -match "Data\[@Name='SSID'\]='REDE-A'" -and $sub -match "'REDE''B'" -and $inner.QueryList.Query.Select.Path -eq 'Microsoft-Windows-WLAN-AutoConfig/Operational')
-ok 'task XML: SYSTEM, one instance, runs C:\Instalar\wifi-portal.ps1' ($xml.Task.Principals.Principal.UserId -eq 'S-1-5-18' -and $xml.Task.Settings.MultipleInstancesPolicy -eq 'IgnoreNew' -and $xml.Task.Actions.Exec.Arguments -like '*C:\Instalar\wifi-portal.ps1')
+ok 'task XML: SYSTEM, one instance, runs C:\features\wifi-portal\wifi-portal.ps1' ($xml.Task.Principals.Principal.UserId -eq 'S-1-5-18' -and $xml.Task.Settings.MultipleInstancesPolicy -eq 'IgnoreNew' -and $xml.Task.Actions.Exec.Arguments -like '*C:\features\wifi-portal\wifi-portal.ps1')
 
 # ---------- fake captive portal ----------
 $tcp = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $tcp.Start(); $port = $tcp.LocalEndpoint.Port; $tcp.Stop()

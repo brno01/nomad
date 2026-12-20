@@ -1,9 +1,9 @@
 ﻿# Cerberus: registra a tarefa 'cerberus-wifi-portal', que roda o wifi-portal.ps1 como SYSTEM quando o Windows conecta
-# a uma das redes listadas em WifiPortais (C:\Instalar\config.local.psd1). O filtro do evento 8001 do WLAN-AutoConfig
+# a uma das redes listadas em WifiPortais (C:\features\config.local.psd1). O filtro do evento 8001 do WLAN-AutoConfig
 # leva o SSID, entao em outras redes a tarefa nem acorda. Repete a cada 15 minutos para renovar a sessao do portal;
 # fora da lista o script sai na hora. Idempotente: rodar de novo troca a tarefa.
 param(
-    [string]$Config = 'C:\Instalar\config.local.psd1',
+    [string]$Config = 'C:\features\config.local.psd1',
     [switch]$SoFuncoes                                    # testes: carrega so as funcoes
 )
 $ErrorActionPreference = 'Stop'
@@ -36,7 +36,7 @@ function New-TarefaXml([string[]]$ssids) {
   <Actions Context="Author">
     <Exec>
       <Command>powershell.exe</Command>
-      <Arguments>-NoProfile -ExecutionPolicy Bypass -File C:\Instalar\wifi-portal.ps1</Arguments>
+      <Arguments>-NoProfile -ExecutionPolicy Bypass -File C:\features\wifi-portal\wifi-portal.ps1</Arguments>
     </Exec>
   </Actions>
 </Task>
@@ -49,8 +49,9 @@ if (-not (Test-Path $Config)) { throw "Falta $Config (copie de config.example.ps
 $cfg = Import-PowerShellDataFile $Config
 $ssids = @($cfg.WifiPortais | ForEach-Object { $_.Ssid } | Where-Object { $_ })
 if ($ssids.Count -eq 0) { throw 'WifiPortais vazio em config.local.psd1: nenhuma rede para vigiar.' }
-New-Item -ItemType Directory -Path 'C:\Instalar' -Force | Out-Null
-if ((Resolve-Path $PSScriptRoot).Path -ne 'C:\Instalar') { Copy-Item (Join-Path $PSScriptRoot 'wifi-portal.ps1') 'C:\Instalar\wifi-portal.ps1' -Force }
+$pasta = 'C:\features\wifi-portal'
+New-Item -ItemType Directory -Path $pasta -Force | Out-Null
+if ((Resolve-Path $PSScriptRoot).Path -ne $pasta) { Copy-Item (Join-Path $PSScriptRoot 'wifi-portal.ps1') (Join-Path $pasta 'wifi-portal.ps1') -Force }
 Register-ScheduledTask -TaskName 'cerberus-wifi-portal' -Xml (New-TarefaXml $ssids) -Force | Out-Null
 "cerberus-wifi-portal registrada para $($ssids.Count) rede(s)."
 Get-ScheduledTask -TaskName 'cerberus-wifi-portal' | Format-List TaskName, State | Out-String
