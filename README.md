@@ -24,6 +24,7 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
 | Marcar o pendrive como próximo boot | `windows/sistema/boot-pendrive.ps1` (a tarefa `cerberus-boot-pendrive` roda a cada boot) |
 | Instalar as atualizações pendentes sem drivers | `windows/sistema/wu.ps1` (`SYSTEM`) |
 | Reinstalar os programas | `windows/sistema/programas.ps1` (tarefa interativa do usuário admin) |
+| Entrar sozinho no Wi-Fi gratuito com portal de cadastro | `windows/sistema/wifi-portal-tarefa.ps1` (admin; lê `WifiPortais` do `C:\Instalar\config.local.psd1`) |
 | Reinstalar o Windows mantendo dados e jogos | ver [Reinstalação](#reinstalação) |
 | Instalar o S22 microscópio | `pwsh -File windows/instalar-s22.ps1` (`-Desfazer` remove) |
 | Ver a câmera do S22 ao vivo | menu Iniciar > **S22 microscopio** (Ctrl+Alt+M), ou `s22-microscopio.ps1 [-Zoom 2] [-Lanterna] [-Gravar x.mp4] [-SemFio ip:porta] [-Parear ip:porta]` |
@@ -42,6 +43,12 @@ O desenvolvimento não acontece no nomad: ele é o terminal de acesso a um servi
   - devolve `Fastboot` e `ExtPostTime` da BIOS Dell aos valores originais, pela interface WMI da Dell, sem senha de BIOS.
 - `boot-pendrive.ps1`: procura a entrada de firmware "Windows LTSC (DataTraveler Max)" e grava `bootsequence` (BootNext) nela.
 - `wu.ps1`: instala pela API do Windows Update as atualizações de software pendentes, sem drivers, com log em `C:\Instalar\wu.log`.
+- `wifi-portal.ps1` e `wifi-portal-tarefa.ps1`: fazem o cadastro do Wi-Fi gratuito com portal cativo (formulário com CSRF e cadastro por CPF, telefone e e-mail) sem abrir o navegador.
+  - Fecha por padrão: só age nos SSIDs listados em `WifiPortais` (`config.local.psd1`, nunca versionado, modelo em `config.example.psd1`). Em qualquer outra rede, ou no cabo, sai sem fazer nada.
+  - Só envia o cadastro se o portal for o servidor esperado (`PortalHost`) daquela rede. Um Wi-Fi falso com o mesmo nome não recebe nada.
+  - CPF, telefone e e-mail são gerados ao acaso, uma vez por rede, e guardados em `C:\Instalar\wifi-portal-identidades.xml`. O CPF gerado nunca passa na conta dos dígitos verificadores (não é o CPF de ninguém) e o e-mail é de `example.com`. Para fixar valores, ponha `Cpf`, `Telefone` e `Email` no bloco da rede.
+  - A tarefa `cerberus-wifi-portal` (`SYSTEM`) dispara no evento 8001 do WLAN-AutoConfig filtrado pelo SSID e repete a cada 15 minutos para renovar a sessão do portal. Log em `C:\Instalar\wifi-portal.log`, sem dados pessoais.
+  - O portal é HTTP e a rede é aberta: tudo o que for enviado ao portal trafega em texto puro. Mande o mínimo.
 - `programas.ps1`: instala os programas da máquina e do usuário pelo `winget` (7-Zip, Git, VS Code, PowerShell 7, PowerToys, Windows Terminal, Python, Steam, Bitwarden, Obsidian, Discord, GitHub Desktop, Claude e os runtimes do Visual C++ e do .NET). O WhatsApp vem da Store. Pela sessão SSH o `winget` não acha pacotes: rode numa tarefa interativa com o usuário logado.
 
 ## Reinstalação
@@ -94,7 +101,7 @@ O `claude` é o revisor sob demanda: comente `@claude` num PR ou numa issue, ou 
 Ative o hook que barra segredos, uma vez por clone (Git Bash; precisa do `gitleaks`): `git config core.hooksPath .githooks`.
 
 ## Estrutura
-- `windows/sistema/`: scripts do Windows instalado (recuperação, Windows Update, boot, programas).
+- `windows/sistema/`: scripts do Windows instalado (recuperação, Windows Update, boot, programas, Wi-Fi com portal).
 - `windows/reinstalar/`: `reinstalar.cmd` (WinPE) e `Instalar/` (primeiro boot, drivers da Dell, OpenSSH, `SanPolicy`, exemplo de configuração local).
 - `windows/s22-microscopio.ps1` e `windows/instalar-s22.ps1`: a câmera traseira do Galaxy S22 ao vivo pelo scrcpy, por cabo USB ou depuração sem fio. Zoom com Alt+↑/↓ e lanterna com Alt+T na janela. O S22 não tem lente macro (foco mínimo de uns 10 cm); para aumento de verdade, use uma lente de clipe. No S22, uma vez: Opções do desenvolvedor > Depuração USB.
 - `windows/tests/`: testes em PowerShell.

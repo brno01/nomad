@@ -33,6 +33,9 @@ jobs:
       - name: S22 launcher tests
         run: pwsh -NoProfile -File windows/tests/test_s22_microscopio.ps1
 
+      - name: Wi-Fi portal tests
+        run: pwsh -NoProfile -File windows/tests/test_wifi_portal.ps1
+
   # Windows PowerShell 5.1 is what SetupComplete and the scheduled tasks run on the nomad.
   windows-powershell:
     name: static checks (Windows PowerShell 5.1)
