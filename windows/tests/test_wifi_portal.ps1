@@ -77,8 +77,8 @@ $async = $ps.BeginInvoke()
 $cfgPath = Join-Path $T 'config.local.psd1'
 $logPath = Join-Path $T 'wifi.log'; $idPath = Join-Path $T 'ids.xml'
 function Cfg($body) { Set-Content -Path $cfgPath -Value "@{ WifiPortais = @( $body ) }" }
-function Run([string]$ssid) {
-    & $pw -NoProfile -File $script -Config $cfgPath -Ssid $ssid -Probe "http://127.0.0.1:$port/connecttest.txt" -Log $logPath -Identidades $idPath -Tentativas 2 -EsperaSegundos 0 *> (Join-Path $T 'out')
+function Run([string]$ssid, [string[]]$extra = @()) {
+    & $pw -NoProfile -File $script -Config $cfgPath -Ssid $ssid -Probe "http://127.0.0.1:$port/connecttest.txt" -Log $logPath -Identidades $idPath -Tentativas 2 -EsperaSegundos 0 @extra *> (Join-Path $T 'out')
     return $LASTEXITCODE
 }
 try {
@@ -87,6 +87,10 @@ try {
     $state.liberado = $false
     $rc = Run 'OUTRA-REDE'
     ok 'SSID not in the list: exits 0, touches nothing, writes no log' ($rc -eq 0 -and $state.gets -eq 0 -and $state.posts.Count -eq 0 -and -not (Test-Path $logPath))
+
+    $rc = Run 'OUTRA-REDE' @('-Diagnostico')
+    $o = Get-Content (Join-Path $T 'out') -Raw
+    ok '-Diagnostico says why it left (SSID not in the list, shows both) and still writes no log' ($rc -eq 0 -and $o -match 'NAO esta na lista' -and $o -match '\[OUTRA-REDE\]' -and $o -match '\[REDE-TESTE\]' -and -not (Test-Path $logPath))
 
     $rc = Run $null
     ok 'no Wi-Fi (no SSID, e.g. cable): exits 0, touches nothing' ($rc -eq 0 -and $state.gets -eq 0)
@@ -106,8 +110,8 @@ try {
     $logTxt = Get-Content $logPath -Raw
     ok 'log says what happened but never holds the personal data' ($logTxt -match 'internet liberada' -and $logTxt -notmatch [regex]::Escape($p['cpf']) -and $logTxt -notmatch [regex]::Escape($p['telefone']) -and $logTxt -notmatch [regex]::Escape($p['email']))
 
-    $rc = Run 'REDE-TESTE'
-    ok 'already online: idempotent, no new registration' ($rc -eq 0 -and $state.posts.Count -eq 1)
+    $rc = Run 'REDE-TESTE' @('-Diagnostico')
+    ok 'already online: idempotent, no new registration (and -Diagnostico says so)' ($rc -eq 0 -and $state.posts.Count -eq 1 -and ((Get-Content (Join-Path $T 'out') -Raw) -match 'ja funciona'))
 
     $state.liberado = $false
     $rc = Run 'REDE-TESTE'

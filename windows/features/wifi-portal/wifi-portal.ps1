@@ -11,7 +11,8 @@ param(
     [string]$Identidades = 'C:\features\wifi-portal\identidades.xml',
     [int]$Tentativas = 6,                                 # a conexao pode demorar para ter DHCP
     [int]$EsperaSegundos = 5,
-    [switch]$SoFuncoes                                    # testes: carrega so as funcoes
+    [switch]$SoFuncoes,                                   # testes: carrega so as funcoes
+    [switch]$Diagnostico                                  # a mao: diz na tela por que saiu (nada vai para o log)
 )
 $ErrorActionPreference = 'Stop'
 $esperado = 'Microsoft Connect Test'
@@ -20,6 +21,8 @@ $navegador = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
 function Escreve-Log([string]$m) {
     try { "$(Get-Date -Format o) $m" | Add-Content -Path $Log } catch { }
 }
+
+function Diz([string]$m) { if ($Diagnostico) { Write-Host "[diagnostico] $m" } }
 
 function Get-SsidAtual {
     try { $l = (netsh wlan show interfaces) | Where-Object { $_ -match '^\s*SSID\s*:' } | Select-Object -First 1 } catch { return $null }
@@ -129,13 +132,17 @@ function Get-Identidade($rede, [string]$arquivo) {
 if ($SoFuncoes) { return }
 
 # ---- fluxo principal ----
-if (-not (Test-Path $Config)) { exit 0 }
+if (-not (Test-Path $Config)) { Diz "nao existe $Config"; exit 0 }
 $cfg = Import-PowerShellDataFile $Config
-if (-not $cfg.ContainsKey('WifiPortais')) { exit 0 }
+if (-not $cfg.ContainsKey('WifiPortais')) { Diz "$Config nao tem a chave WifiPortais"; exit 0 }
 if (-not $Ssid) { $Ssid = Get-SsidAtual }
-if (-not $Ssid) { exit 0 }                                # cabo ou sem Wi-Fi
+if (-not $Ssid) { Diz 'nenhum SSID: sem Wi-Fi conectado (cabo) ou o netsh nao achou a interface'; exit 0 }
 $rede = @($cfg.WifiPortais) | Where-Object { $_.Ssid -ceq $Ssid } | Select-Object -First 1
-if (-not $rede) { exit 0 }                                # rede fora da lista: nao faz nada, nem log
+if (-not $rede) {                                         # rede fora da lista: nao faz nada, nem log
+    Diz "SSID atual [$Ssid] NAO esta na lista. Redes na lista: $((@($cfg.WifiPortais) | ForEach-Object { '[' + $_.Ssid + ']' }) -join ' ')"
+    exit 0
+}
+Diz "rede [$Ssid] esta na lista; portal esperado: [$($rede.PortalHost)]"
 if (-not $rede.PortalHost) { Escreve-Log "[$Ssid] PortalHost ausente na configuracao: nada enviado"; exit 1 }
 
 # 1) a internet ja funciona?
@@ -149,7 +156,8 @@ for ($t = 1; $t -le $Tentativas; $t++) {
         Start-Sleep -Seconds $EsperaSegundos
     }
 }
-if ((Get-Texto $resp).Trim() -eq $esperado) { exit 0 }   # ja liberado
+if ((Get-Texto $resp).Trim() -eq $esperado) { Diz 'a internet ja funciona (o teste devolveu o texto esperado): nada a fazer'; exit 0 }   # ja liberado
+Diz "o teste de internet caiu em [$((Get-UrlFinal $resp).Host)] (esperado: [$($rede.PortalHost)])"
 
 # 2) caiu no portal esperado?
 $u = Get-UrlFinal $resp
