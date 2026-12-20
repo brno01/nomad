@@ -2,6 +2,8 @@
 # disparada ao conectar. Fecha por padrao: so age numa rede cujo SSID esteja em WifiPortais, em config.local.psd1
 # (na pasta wifi-portal ou na raiz de C:\features; nao versionado), e so envia o cadastro se o portal for o servidor esperado daquela rede (PortalHost).
 # CPF, telefone e e-mail sao gerados ao acaso uma vez por rede e guardados em C:\features\wifi-portal (nunca no repositorio).
+# Renovacao: a sessao do portal vale 12 h. Com a internet funcionando e o ultimo cadastro com RenovarHoras (padrao 10, 0 desliga)
+# ou mais, refaz o cadastro pela mesma pagina do portal, antes de a sessao cair. Se falhar, so tenta de novo depois de 1 h.
 # O CPF gerado NUNCA passa na conta dos digitos verificadores, para nao cair no CPF de uma pessoa de verdade.
 param(
     [string]$Config = '',                                 # vazio: C:\features\wifi-portal\config.local.psd1, senao C:\features\config.local.psd1
@@ -9,6 +11,7 @@ param(
     [string]$Probe = 'http://www.msftconnecttest.com/connecttest.txt',
     [string]$Log = 'C:\features\wifi-portal\wifi-portal.log',
     [string]$Identidades = 'C:\features\wifi-portal\identidades.xml',
+    [string]$Estado = 'C:\features\wifi-portal\estado.xml',   # quando foi o ultimo cadastro e por qual pagina do portal
     [int]$Tentativas = 6,                                 # a conexao pode demorar para ter DHCP
     [int]$EsperaSegundos = 5,
     [switch]$SoFuncoes,                                   # testes: carrega so as funcoes
@@ -136,6 +139,64 @@ function Get-Identidade($rede, [string]$arquivo) {
     return $final
 }
 
+function Get-Estado([string]$arquivo) {
+    if (Test-Path -LiteralPath $arquivo) { return Import-Clixml $arquivo }
+    return @{}
+}
+
+function Set-EstadoRede([string]$arquivo, [string]$ssid, [hashtable]$valores) {
+    $todos = Get-Estado $arquivo
+    $r = $todos[$ssid]
+    if (-not $r) { $r = @{} }
+    foreach ($k in $valores.Keys) { $r[$k] = $valores[$k] }
+    $todos[$ssid] = $r
+    $todos | Export-Clixml $arquivo
+}
+
+# Hora de renovar? So se ja houve cadastro, passaram $horas desde ele, e a ultima tentativa (se falhou) tem mais de 1 h.
+function Test-PrecisaRenovar($estadoRede, [double]$horas, [datetime]$agora) {
+    if ($horas -le 0 -or -not $estadoRede -or -not $estadoRede.Url -or -not $estadoRede.UltimoLogin) { return $false }
+    if (($agora - [datetime]$estadoRede.UltimoLogin).TotalHours -lt $horas) { return $false }
+    if ($estadoRede.UltimaTentativa -and ($agora - [datetime]$estadoRede.UltimaTentativa).TotalMinutes -lt 60) { return $false }
+    return $true
+}
+
+# A pagina do portal leva um carimbo de tempo (t=): na renovacao vai o de agora, nao o do cadastro antigo.
+function Get-UrlRenovacao([string]$url, [datetime]$agora) {
+    $t = (New-Object DateTimeOffset ($agora.ToUniversalTime())).ToUnixTimeSeconds()
+    return [regex]::Replace($url, '([?&]t=)\d+', ('${1}' + $t))
+}
+
+# Passos 2 e 3: confere o portal, monta o formulario e envia. Devolve a URL do portal, ou $null se nada foi enviado.
+function Enviar-Cadastro($resp, $sessao, $rede, [string]$ssid, [string]$rotulo) {
+    $u = Get-UrlFinal $resp
+    if ($u.Host -ne $rede.PortalHost) {
+        Escreve-Log "[$ssid] portal inesperado ($($u.Host)): nada enviado"
+        return $null
+    }
+    $campos = Get-CamposOcultos (Get-Texto $resp)
+    if (-not $campos.Contains('csrfmiddlewaretoken')) { Escreve-Log "[$ssid] $rotulo`: a pagina do portal nao trouxe o formulario: nada enviado"; return $null }
+    $q = Get-Consulta $u
+    if (-not $campos.Contains('ap') -and $q.ContainsKey('ap')) { $campos['ap'] = $q['ap'] }
+    if (-not $campos.Contains('ssid')) { $campos['ssid'] = $ssid }
+    if (-not $campos.Contains('mac') -and $q.ContainsKey('id')) { $campos['mac'] = $q['id'] }
+    $id = Get-Identidade $rede $Identidades
+    $campos['cpf'] = $id.Cpf
+    $campos['telefone'] = $id.Telefone
+    $campos['email'] = $id.Email
+    $campos['aceite'] = 'on'
+    $origem = $u.GetLeftPart([UriPartial]::Authority)
+    try {
+        $post = Invoke-WebRequest -Uri ($origem + $u.AbsolutePath) -Method Post -Body $campos -WebSession $sessao -UseBasicParsing `
+            -UserAgent $navegador -TimeoutSec 15 -Headers @{ Referer = $u.AbsoluteUri; Origin = $origem } -ErrorAction Stop
+        Escreve-Log "[$ssid] $rotulo enviado, HTTP $([int]$post.StatusCode)"
+        return $u
+    } catch {
+        Escreve-Log "[$ssid] $rotulo recusado: $($_.Exception.Message)"
+        return $null
+    }
+}
+
 if ($SoFuncoes) { return }
 
 # ---- fluxo principal ----
@@ -165,42 +226,41 @@ for ($t = 1; $t -le $Tentativas; $t++) {
         Start-Sleep -Seconds $EsperaSegundos
     }
 }
-if ((Get-Texto $resp).Trim() -eq $esperado) { Diz 'a internet ja funciona (o teste devolveu o texto esperado): nada a fazer'; exit 0 }   # ja liberado
+if ((Get-Texto $resp).Trim() -eq $esperado) {
+    # ja liberado: so renova se a sessao esta perto de vencer
+    $horas = 10
+    if ($rede.ContainsKey('RenovarHoras')) { $horas = [double]$rede.RenovarHoras }
+    $est = (Get-Estado $Estado)[$Ssid]
+    if (-not (Test-PrecisaRenovar $est $horas (Get-Date))) {
+        Diz "a internet ja funciona e nao e hora de renovar (RenovarHoras=$horas, ultimo cadastro: $(if ($est -and $est.UltimoLogin) { $est.UltimoLogin } else { 'nenhum registrado' }))"
+        exit 0
+    }
+    Diz "a internet funciona, mas o ultimo cadastro tem mais de $horas h: renovando"
+    Set-EstadoRede $Estado $Ssid @{ UltimaTentativa = (Get-Date -Format o) }     # antes de tentar: se falhar, espera 1 h
+    try {
+        $pagina = Invoke-WebRequest -Uri (Get-UrlRenovacao $est.Url (Get-Date)) -UseBasicParsing -TimeoutSec 15 -UserAgent $navegador -SessionVariable sessaoR -ErrorAction Stop
+    } catch {
+        Escreve-Log "[$Ssid] renovacao: o portal nao respondeu: $($_.Exception.Message)"
+        exit 0
+    }
+    $url = Enviar-Cadastro $pagina $sessaoR $rede $Ssid 'renovacao'
+    if ($url) { Set-EstadoRede $Estado $Ssid @{ UltimoLogin = (Get-Date -Format o); UltimaTentativa = '' } }
+    exit 0
+}
 Diz "o teste de internet caiu em [$((Get-UrlFinal $resp).Host)] (esperado: [$($rede.PortalHost)])"
 
-# 2) caiu no portal esperado?
-$u = Get-UrlFinal $resp
-if ($u.Host -ne $rede.PortalHost) {
-    Escreve-Log "[$Ssid] portal inesperado ($($u.Host)): nada enviado"
-    exit 1
-}
-$campos = Get-CamposOcultos (Get-Texto $resp)
-if (-not $campos.Contains('csrfmiddlewaretoken')) { Escreve-Log "[$Ssid] formulario sem token CSRF: nada enviado"; exit 1 }
-$q = Get-Consulta $u
-if (-not $campos.Contains('ap') -and $q.ContainsKey('ap')) { $campos['ap'] = $q['ap'] }
-if (-not $campos.Contains('ssid')) { $campos['ssid'] = $Ssid }
-if (-not $campos.Contains('mac') -and $q.ContainsKey('id')) { $campos['mac'] = $q['id'] }
-
-# 3) cadastro
-$id = Get-Identidade $rede $Identidades
-$campos['cpf'] = $id.Cpf
-$campos['telefone'] = $id.Telefone
-$campos['email'] = $id.Email
-$campos['aceite'] = 'on'
-$origem = $u.GetLeftPart([UriPartial]::Authority)
-try {
-    $post = Invoke-WebRequest -Uri ($origem + $u.AbsolutePath) -Method Post -Body $campos -WebSession $sessao -UseBasicParsing `
-        -UserAgent $navegador -TimeoutSec 15 -Headers @{ Referer = $u.AbsoluteUri; Origin = $origem } -ErrorAction Stop
-    Escreve-Log "[$Ssid] cadastro enviado, HTTP $([int]$post.StatusCode)"
-} catch {
-    Escreve-Log "[$Ssid] cadastro recusado: $($_.Exception.Message)"
-    exit 1
-}
+# 2 e 3) caiu no portal esperado? entao confere e envia o cadastro
+$url = Enviar-Cadastro $resp $sessao $rede $Ssid 'cadastro'
+if (-not $url) { exit 1 }
 
 # 4) liberou?
 for ($t = 1; $t -le 4; $t++) {
     Start-Sleep -Seconds ([Math]::Min($EsperaSegundos, 2))
-    if (Test-Internet $Probe) { Escreve-Log "[$Ssid] internet liberada"; exit 0 }
+    if (Test-Internet $Probe) {
+        Escreve-Log "[$Ssid] internet liberada"
+        Set-EstadoRede $Estado $Ssid @{ Url = $url.AbsoluteUri; UltimoLogin = (Get-Date -Format o); UltimaTentativa = '' }
+        exit 0
+    }
 }
 Escreve-Log "[$Ssid] cadastro enviado, mas a internet nao liberou"
 exit 1

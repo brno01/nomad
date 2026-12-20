@@ -34,6 +34,21 @@ ok 'hidden fields: any quote style, attribute order and case; HTML entities deco
 $q = Get-Consulta ([uri]'http://192.0.2.22/wifi/?ap=00%3A00%3A5e&id=00%3A00%3A5e&ssid=A+B&url=http%3A%2F%2Fx')
 ok 'query string parsed and decoded' ($q['ap'] -eq '00:00:5e' -and $q['id'] -eq '00:00:5e' -and $q['ssid'] -eq 'A B')
 
+# ---------- renewal rules ----------
+$agora = [datetime]'2026-12-20T20:00:00'
+$vel = @{ Url = 'http://192.0.2.22/wifi/?ap=x&t=1797764781&ssid=A'; UltimoLogin = $agora.AddHours(-9).ToString('o'); UltimaTentativa = '' }
+$rec = @{ Url = 'http://192.0.2.22/wifi/?t=1'; UltimoLogin = $agora.AddHours(-7).ToString('o'); UltimaTentativa = '' }
+ok 'renewal: due after 8 h' (Test-PrecisaRenovar $vel 8 $agora)
+ok 'renewal: not due before 8 h' (-not (Test-PrecisaRenovar $rec 8 $agora))
+ok 'renewal: RenovarHoras = 0 turns it off' (-not (Test-PrecisaRenovar $vel 0 $agora))
+ok 'renewal: no record of a login -> nothing to renew' ((-not (Test-PrecisaRenovar $null 8 $agora)) -and (-not (Test-PrecisaRenovar @{ UltimoLogin = $agora.AddHours(-20).ToString('o') } 8 $agora)))
+$falhou = @{ Url = $vel.Url; UltimoLogin = $vel.UltimoLogin; UltimaTentativa = $agora.AddMinutes(-30).ToString('o') }
+ok 'renewal: after a failed attempt waits 1 h' (-not (Test-PrecisaRenovar $falhou 8 $agora))
+$falhou.UltimaTentativa = $agora.AddMinutes(-61).ToString('o')
+ok 'renewal: ... and tries again after that' (Test-PrecisaRenovar $falhou 8 $agora)
+$novaUrl = Get-UrlRenovacao $vel.Url $agora
+ok 'renewal URL: only the t= timestamp is replaced, with the current one' ($novaUrl -match '^http://192\.0\.2\.22/wifi/\?ap=x&t=(\d+)&ssid=A$' -and [long]$Matches[1] -eq (New-Object DateTimeOffset ($agora.ToUniversalTime())).ToUnixTimeSeconds())
+
 # ---------- where the config is looked up ----------
 $ca = Join-Path $T 'pasta'; $cb = Join-Path $T 'raiz'; New-Item -ItemType Directory $ca, $cb | Out-Null
 $fa = Join-Path $ca 'config.local.psd1'; $fb = Join-Path $cb 'config.local.psd1'
@@ -55,7 +70,7 @@ ok 'task XML: SYSTEM, one instance, runs C:\features\wifi-portal\wifi-portal.ps1
 
 # ---------- fake captive portal ----------
 $tcp = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $tcp.Start(); $port = $tcp.LocalEndpoint.Port; $tcp.Stop()
-$state = [hashtable]::Synchronized(@{ liberado = $false; gets = 0; posts = @(); stop = $false })
+$state = [hashtable]::Synchronized(@{ liberado = $false; rejeitar = $false; gets = 0; posts = @(); stop = $false })
 $listener = [Net.HttpListener]::new(); $listener.Prefixes.Add("http://127.0.0.1:$port/"); $listener.Start()
 $rs = [runspacefactory]::CreateRunspace(); $rs.Open(); $rs.SessionStateProxy.SetVariable('state', $state); $rs.SessionStateProxy.SetVariable('listener', $listener); $rs.SessionStateProxy.SetVariable('port', $port)
 $ps = [powershell]::Create(); $ps.Runspace = $rs
@@ -77,7 +92,7 @@ $ps = [powershell]::Create(); $ps.Runspace = $rs
             foreach ($p in $raw.Split('&')) { $kv = $p.Split('=', 2); $f[[uri]::UnescapeDataString($kv[0])] = [uri]::UnescapeDataString($kv[1].Replace('+', ' ')) }
             $f['_cookie'] = $req.Headers['Cookie']; $f['_origin'] = $req.Headers['Origin']; $f['_referer'] = $req.Headers['Referer']; $f['_ctype'] = $req.ContentType
             $state.posts += , $f
-            if ($f['csrfmiddlewaretoken'] -eq 'form456' -and $f['_cookie'] -match 'csrftoken=cookie123') { $state.liberado = $true } else { $res.StatusCode = 403 }
+            if (-not $state.rejeitar -and $f['csrfmiddlewaretoken'] -eq 'form456' -and $f['_cookie'] -match 'csrftoken=cookie123') { $state.liberado = $true } else { $res.StatusCode = 403 }
         } else { $res.StatusCode = 404 }
         $buf = [Text.Encoding]::UTF8.GetBytes($body); $res.OutputStream.Write($buf, 0, $buf.Length); $res.Close()
     }
@@ -85,10 +100,10 @@ $ps = [powershell]::Create(); $ps.Runspace = $rs
 $async = $ps.BeginInvoke()
 
 $cfgPath = Join-Path $T 'config.local.psd1'
-$logPath = Join-Path $T 'wifi.log'; $idPath = Join-Path $T 'ids.xml'
+$logPath = Join-Path $T 'wifi.log'; $idPath = Join-Path $T 'ids.xml'; $estPath = Join-Path $T 'estado.xml'
 function Cfg($body) { Set-Content -Path $cfgPath -Value "@{ WifiPortais = @( $body ) }" }
 function Run([string]$ssid, [string[]]$extra = @()) {
-    & $pw -NoProfile -File $script -Config $cfgPath -Ssid $ssid -Probe "http://127.0.0.1:$port/connecttest.txt" -Log $logPath -Identidades $idPath -Tentativas 2 -EsperaSegundos 0 @extra *> (Join-Path $T 'out')
+    & $pw -NoProfile -File $script -Config $cfgPath -Ssid $ssid -Probe "http://127.0.0.1:$port/connecttest.txt" -Log $logPath -Identidades $idPath -Estado $estPath -Tentativas 2 -EsperaSegundos 0 @extra *> (Join-Path $T 'out')
     return $LASTEXITCODE
 }
 try {
@@ -134,9 +149,50 @@ try {
     $p3 = $state.posts[2]
     ok 'values in the config override the generated ones' ($rc -eq 0 -and $p3['cpf'] -eq '00000000000' -and $p3['telefone'] -eq '31900000000' -and $p3['email'] -eq 'eu@example.org')
 
-    Remove-Item $cfgPath
+    # ---- renewal every 8 h while the internet still works ----
+    Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '127.0.0.1'; Ddd = '31' }"
+    function Envelhece([double]$horas) {
+        $e = Import-Clixml $estPath
+        $e['REDE-TESTE'].UltimoLogin = (Get-Date).AddHours(-$horas).ToString('o'); $e['REDE-TESTE'].UltimaTentativa = ''
+        $e | Export-Clixml $estPath
+    }
+    $state.liberado = $true
+    $antes = $state.posts.Count
     $rc = Run 'REDE-TESTE'
-    ok 'missing config: exits 0 and does nothing' ($rc -eq 0 -and $state.posts.Count -eq 3)
+    ok 'online and the last sign-up is recent: no renewal' ($rc -eq 0 -and $state.posts.Count -eq $antes)
+    Envelhece 9
+    $rc = Run 'REDE-TESTE'
+    ok 'default is 10 h: a 9 h old sign-up is not renewed yet' ($rc -eq 0 -and $state.posts.Count -eq $antes)
+    Envelhece 11
+    $rc = Run 'REDE-TESTE'
+    $est = (Import-Clixml $estPath)['REDE-TESTE']
+    ok 'online and the last sign-up is 11 h old: renews (one POST), stays online, resets the clock' ($rc -eq 0 -and $state.posts.Count -eq $antes + 1 -and $state.liberado -and ([datetime]$est.UltimoLogin) -gt (Get-Date).AddMinutes(-1) -and -not $est.UltimaTentativa -and (Get-Content $logPath -Raw) -match 'renovacao enviado, HTTP 200')
+    $rc = Run 'REDE-TESTE'
+    ok 'right after a renewal: nothing more' ($rc -eq 0 -and $state.posts.Count -eq $antes + 1)
+    Envelhece 11
+    $state.rejeitar = $true
+    $rc = Run 'REDE-TESTE'
+    ok 'renewal refused by the portal: tried once, logged, still exits 0 (the internet works)' ($rc -eq 0 -and $state.posts.Count -eq $antes + 2 -and (Get-Content $logPath -Raw) -match 'renovacao recusado')
+    $rc = Run 'REDE-TESTE'
+    ok 'after a failed renewal it waits (no hammering the portal)' ($rc -eq 0 -and $state.posts.Count -eq $antes + 2)
+    $state.rejeitar = $false
+    Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '127.0.0.1'; RenovarHoras = 0 }"
+    Envelhece 30
+    $rc = Run 'REDE-TESTE'
+    ok 'RenovarHoras = 0 in the config: never renews' ($rc -eq 0 -and $state.posts.Count -eq $antes + 2)
+    Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '127.0.0.1'; RenovarHoras = 4 }"
+    Envelhece 5
+    $rc = Run 'REDE-TESTE'
+    ok 'RenovarHoras = 4 in the config: renews after 5 h' ($rc -eq 0 -and $state.posts.Count -eq $antes + 3)
+    $state.liberado = $false
+    Envelhece 1
+    $rc = Run 'REDE-TESTE'
+    ok 'session really expired: the normal sign-up runs and saves the new page and time' ($rc -eq 0 -and $state.posts.Count -eq $antes + 4 -and $state.liberado -and ([datetime](Import-Clixml $estPath)['REDE-TESTE'].UltimoLogin) -gt (Get-Date).AddMinutes(-1))
+
+    Remove-Item $cfgPath
+    $antes2 = $state.posts.Count
+    $rc = Run 'REDE-TESTE'
+    ok 'missing config: exits 0 and does nothing' ($rc -eq 0 -and $state.posts.Count -eq $antes2)
 } finally {
     $listener.Stop(); $listener.Close(); $ps.Dispose(); $rs.Dispose()
     Remove-Item -Recurse -Force $T -ErrorAction SilentlyContinue

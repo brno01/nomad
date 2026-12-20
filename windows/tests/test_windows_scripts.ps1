@@ -48,8 +48,8 @@ foreach ($f in ($all | Where-Object { $_.FullName -notmatch '[\\/]migracao[\\/]'
 ok 'every script lives in features/<feature>/ (or reinstalar/ for the WinPE one)' (@($ps | Where-Object { (rel $_) -notmatch '^features[\\/][^\\/]+[\\/]' -and $_.Name -ne 'config.example.psd1' }).Count -eq 0)
 # Every script, cmd or xml that a script points at under C:\features\<feature>\ (or %W%\features in WinPE) must exist in the repo.
 # Files only the nomad has are not versioned: the local config, the OOBE answer file, the OpenSSH MSI, the BCD backup,
-# and the identities file the Wi-Fi portal script generates.
-$onlyOnNomad = 'config.local.psd1', 'unattend-oobe.xml', 'OpenSSH-Win64.msi', 'BCD-antes-reinstalar', 'identidades.xml'
+# and the identities and state files the Wi-Fi portal script generates.
+$onlyOnNomad = 'config.local.psd1', 'unattend-oobe.xml', 'OpenSSH-Win64.msi', 'BCD-antes-reinstalar', 'identidades.xml', 'estado.xml'
 $refs = @{}
 foreach ($f in $all) {
     $t = [IO.File]::ReadAllText($f.FullName)
