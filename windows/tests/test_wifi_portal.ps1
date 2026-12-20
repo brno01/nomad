@@ -149,7 +149,19 @@ try {
     $p3 = $state.posts[2]
     ok 'values in the config override the generated ones' ($rc -eq 0 -and $p3['cpf'] -eq '00000000000' -and $p3['telefone'] -eq '31900000000' -and $p3['email'] -eq 'eu@example.org')
 
-    # ---- renewal every 8 h while the internet still works ----
+    # ---- by hand through a portal page, with the internet already working (seeds the renewal state) ----
+    Remove-Item $estPath -ErrorAction SilentlyContinue
+    $state.liberado = $true
+    $antes0 = $state.posts.Count
+    $rc = Run 'REDE-TESTE' @('-UrlPortal', "http://127.0.0.1:$port/wifi/?ap=00%3A00%3A5e&id=00%3A00%3A5e&t=1&ssid=REDE-TESTE")
+    $e0 = (Import-Clixml $estPath)['REDE-TESTE']
+    ok '-UrlPortal: signs up through the given page even though the internet works, and saves the state' ($rc -eq 0 -and $state.posts.Count -eq $antes0 + 1 -and $e0.Url -like "http://127.0.0.1:$port/wifi/*" -and $e0.UltimoLogin)
+    Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '192.0.2.99' }"
+    $rc = Run 'REDE-TESTE' @('-UrlPortal', "http://127.0.0.1:$port/wifi/?ap=x")
+    ok '-UrlPortal: a page whose host is not the PortalHost sends nothing' ($rc -eq 1 -and $state.posts.Count -eq $antes0 + 1)
+    Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '127.0.0.1'; Ddd = '31' }"
+
+    # ---- renewal every 10 h while the internet still works ----
     Cfg "@{ Ssid = 'REDE-TESTE'; PortalHost = '127.0.0.1'; Ddd = '31' }"
     function Envelhece([double]$horas) {
         $e = Import-Clixml $estPath

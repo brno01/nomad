@@ -15,7 +15,8 @@ param(
     [int]$Tentativas = 6,                                 # a conexao pode demorar para ter DHCP
     [int]$EsperaSegundos = 5,
     [switch]$SoFuncoes,                                   # testes: carrega so as funcoes
-    [switch]$Diagnostico                                  # a mao: diz na tela por que saiu (nada vai para o log)
+    [switch]$Diagnostico,                                 # a mao: diz na tela por que saiu (nada vai para o log)
+    [string]$UrlPortal = ''                               # a mao: faz o cadastro por esta pagina do portal mesmo com a internet funcionando
 )
 $ErrorActionPreference = 'Stop'
 $esperado = 'Microsoft Connect Test'
@@ -214,6 +215,23 @@ if (-not $rede) {                                         # rede fora da lista: 
 }
 Diz "rede [$Ssid] esta na lista; portal esperado: [$($rede.PortalHost)]"
 if (-not $rede.PortalHost) { Escreve-Log "[$Ssid] PortalHost ausente na configuracao: nada enviado"; exit 1 }
+
+# cadastro a mao pela pagina do portal (http://<PortalHost>/wifi/?ap=...&id=...): serve para testar o portal de verdade e para
+# guardar de onde a renovacao parte quando o Windows ja estava liberado antes de o script existir
+if ($UrlPortal) {
+    Diz 'cadastro a mao pela pagina informada (so segue se o host for o PortalHost)'
+    try {
+        $resp = Invoke-WebRequest -Uri (Get-UrlRenovacao $UrlPortal (Get-Date)) -UseBasicParsing -TimeoutSec 15 -UserAgent $navegador -SessionVariable sessao -ErrorAction Stop
+    } catch {
+        Escreve-Log "[$Ssid] cadastro a mao: o portal nao respondeu: $($_.Exception.Message)"
+        exit 1
+    }
+    $url = Enviar-Cadastro $resp $sessao $rede $Ssid 'cadastro'
+    if (-not $url) { exit 1 }
+    Set-EstadoRede $Estado $Ssid @{ Url = $url.AbsoluteUri; UltimoLogin = (Get-Date -Format o); UltimaTentativa = '' }
+    Escreve-Log "[$Ssid] estado guardado: a renovacao parte desta pagina"
+    exit 0
+}
 
 # 1) a internet ja funciona?
 $resp = $null
