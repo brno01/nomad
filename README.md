@@ -120,7 +120,13 @@ Ative o hook que barra segredos, uma vez por clone (Git Bash; precisa do `gitlea
 | `s22-microscopio/` | `s22-microscopio.ps1`, `instalar-s22.ps1` (instalam em `%LOCALAPPDATA%\s22`) |
 | `migracao/` | `migrar-instalar.ps1`: passa um nomad antigo de `C:\Instalar` para `C:\features` |
 
-**Nomad que já roda com `C:\Instalar`:** rode `windows/features/migracao/migrar-instalar.ps1` como administrador, a partir do clone. Ele renomeia a pasta, leva logs e marcas para a pasta de cada funcionalidade, guarda os scripts soltos antigos em `C:\features\_antigo` (nada é apagado), copia os scripts novos e aponta as tarefas `cerberus-boot-pendrive` e `cerberus-drivers-dell` para os caminhos novos. Não rodou no nomad ainda: depois, confira com `Get-ScheduledTask cerberus-*`.
+**Nomad que já roda com `C:\Instalar`:** rode `windows/features/migracao/migrar-instalar.ps1` a partir do clone. Ele pede administrador sozinho e:
+- leva cada arquivo para a pasta da sua funcionalidade, um a um (sem renomear a pasta, então um arquivo em uso não trava tudo);
+- guarda o que não tem lugar, como scripts seus soltos, em `C:\features\_antigo`: nada é apagado e nada é sobrescrito;
+- copia os scripts novos (o `config.local.psd1` e o `unattend-oobe.xml` do nomad nunca são sobrescritos);
+- aponta **toda** tarefa agendada que cite `C:\Instalar` para o caminho novo.
+
+Se `C:\Instalar` e `C:\features` existirem ao mesmo tempo (migração interrompida), ele junta as duas. Ainda não rodou até o fim no nomad: depois, confira com `Get-ScheduledTask cerberus-*`.
 
 ## Estrutura
 - `windows/features/`: uma pasta por funcionalidade (tabela acima). O `s22-microscopio/` mostra a câmera traseira do Galaxy S22 ao vivo pelo scrcpy, por cabo USB ou depuração sem fio; zoom com Alt+↑/↓ e lanterna com Alt+T na janela. O S22 não tem lente macro (foco mínimo de uns 10 cm); para aumento de verdade, use uma lente de clipe. No S22, uma vez: Opções do desenvolvedor > Depuração USB.

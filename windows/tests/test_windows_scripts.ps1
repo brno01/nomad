@@ -21,6 +21,8 @@ foreach ($f in $ps) {
     # Windows PowerShell 5.1 reads a file without BOM as ANSI, which breaks accented text.
     $b = [IO.File]::ReadAllBytes($f.FullName)
     ok "UTF-8 BOM: $(rel $f)" ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
+    # a second BOM is not skipped by the parser: it breaks the first statement
+    ok "single BOM: $(rel $f)" (-not ($b.Length -ge 6 -and $b[3] -eq 0xEF -and $b[4] -eq 0xBB -and $b[5] -eq 0xBF))
 }
 
 foreach ($f in ($all | Where-Object { $_.Extension -eq '.psd1' })) {
