@@ -1,6 +1,6 @@
 ﻿# Cerberus: reinstala os programas do Windows antigo (inventario em INVENTARIO.md). Roda como o usuario admin, numa tarefa interativa (o winget nao acha pacotes pela sessao SSH).
 $ErrorActionPreference = 'Continue'
-$log = 'C:\Instalar\programas.log'
+$log = 'C:\features\programas\programas.log'
 $w = (Get-ChildItem 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe' | Select-Object -Last 1).FullName
 $comum = @('--accept-package-agreements', '--accept-source-agreements', '--silent', '--disable-interactivity')
 $maquina = @('7zip.7zip', 'Git.Git', 'Microsoft.VisualStudioCode', 'SublimeHQ.SublimeText.4', 'Microsoft.PowerShell',

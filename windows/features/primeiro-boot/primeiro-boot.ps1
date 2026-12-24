@@ -1,18 +1,18 @@
 ﻿# Cerberus: primeiro boot do Windows reinstalado no DataTraveler. Roda como SYSTEM pelo SetupComplete.cmd.
 # 1) drivers de rede da Dell  2) OpenSSH com as chaves antigas, so para o atheron  3) Tailscale com a identidade antiga
 $ErrorActionPreference = 'Continue'
-Start-Transcript -Path 'C:\Instalar\primeiro-boot.log' -Append
+Start-Transcript -Path 'C:\features\primeiro-boot\primeiro-boot.log' -Append
 $old = 'C:\Windows.old'
 
 # 1) Drivers da Dell: tarefa que roda na inicializacao e so age em hardware Dell (a 1a vez pode ser numa VM)
-$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\Instalar\drivers-dell.ps1'
+$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\features\drivers-dell\drivers-dell.ps1'
 $g = New-ScheduledTaskTrigger -AtStartup
 $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName 'cerberus-drivers-dell' -Action $a -Trigger $g -Settings $s -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Instalar\drivers-dell.ps1
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\features\drivers-dell\drivers-dell.ps1
 
 # 2) OpenSSH Server (MSI oficial PowerShell/Win32-OpenSSH)
-$p = Start-Process msiexec -ArgumentList '/i', 'C:\Instalar\OpenSSH-Win64.msi', '/qn', '/l*v', 'C:\Instalar\openssh-msi.log' -Wait -PassThru
+$p = Start-Process msiexec -ArgumentList '/i', 'C:\features\primeiro-boot\OpenSSH-Win64.msi', '/qn', '/l*v', 'C:\features\primeiro-boot\openssh-msi.log' -Wait -PassThru
 "openssh msi -> $($p.ExitCode)"
 Stop-Service sshd -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force 'C:\ProgramData\ssh' | Out-Null
@@ -27,9 +27,9 @@ Set-Service sshd -StartupType Automatic
 Start-Service sshd
 Get-NetFirewallRule | Where-Object { $_.DisplayName -like '*OpenSSH*' -or $_.Name -like 'OpenSSH*' } | Disable-NetFirewallRule
 Remove-NetFirewallRule -Name 'sshd-atheron' -ErrorAction SilentlyContinue
-# Endereco do servidor que pode entrar por SSH: C:\Instalar\config.local.psd1 (copiado de config.example.psd1).
+# Endereco do servidor que pode entrar por SSH: C:\features\config.local.psd1 (copiado de config.example.psd1).
 # Sem ele, nenhuma regra e criada e o SSH fica fechado (falha fechado).
-$cfgPath = 'C:\Instalar\config.local.psd1'
+$cfgPath = 'C:\features\config.local.psd1'
 $sshFrom = $null
 if (Test-Path $cfgPath) { $sshFrom = (Import-PowerShellDataFile $cfgPath).SshAllowFrom }
 if ($sshFrom) {

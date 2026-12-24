@@ -1,9 +1,9 @@
-# Tests for windows/s22-microscopio.ps1 and windows/instalar-s22.ps1 with fake scrcpy/adb.
+# Tests for windows/features/s22-microscopio/ with fake scrcpy/adb.
 # Runs in pwsh 7 (Linux or Windows): pwsh -NoProfile -File windows/tests/test_s22_microscopio.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$script = Join-Path $here '..' 's22-microscopio.ps1'
-$inst = Join-Path $here '..' 'instalar-s22.ps1'
+$script = Join-Path $here '..' 'features' 's22-microscopio' 's22-microscopio.ps1'
+$inst = Join-Path $here '..' 'features' 's22-microscopio' 'instalar-s22.ps1'
 $T = Join-Path ([IO.Path]::GetTempPath()) ("s22-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $T | Out-Null
 $calls = Join-Path $T 'calls'
